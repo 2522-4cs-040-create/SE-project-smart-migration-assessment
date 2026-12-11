@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import express, { Router, type Request } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -64,6 +66,22 @@ export function createApp() {
   api.use(reviewersRouter);
 
   app.use('/api/v1', api);
+
+  // Optional single-service hosting (e.g. Render staging): serve the built SPA
+  // from the same origin so SameSite=Lax auth + CSRF cookies keep working.
+  if (env.FRONTEND_DIST) {
+    const distDir = path.resolve(env.FRONTEND_DIST);
+    const indexHtml = path.join(distDir, 'index.html');
+    if (fs.existsSync(indexHtml)) {
+      app.use(express.static(distDir, { index: false, maxAge: '1h' }));
+      app.get(/^(?!\/api(?:\/|$)).*/, (_req, res) => {
+        res.sendFile(indexHtml);
+      });
+    } else {
+      console.warn('FRONTEND_DIST is set but index.html was not found; serving API only.');
+    }
+  }
+
   app.use(notFoundHandler);
   app.use(errorHandler);
   return app;

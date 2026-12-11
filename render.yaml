@@ -1,0 +1,52 @@
+# Render Blueprint — STAGING environment for QA.
+# One web service serves both the API (/api/v1) and the built React SPA from the
+# same origin, so the SameSite=Lax auth cookie and double-submit CSRF cookie work
+# exactly as in local dev (Vite proxy).
+#
+# Secrets marked `sync: false` are entered in the Render dashboard on first
+# deploy — they are never committed. Use a SEPARATE Supabase project for staging
+# so QA data never mixes with local/dev data.
+services:
+  - type: web
+    name: smart-migration-staging
+    runtime: node
+    plan: free
+    branch: main
+    autoDeploy: true
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start -w backend
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: NODE_ENV
+        value: production
+      # Relative to backend/ (the workspace the start command runs in).
+      - key: FRONTEND_DIST
+        value: ../frontend/dist
+      - key: FRONTEND_ORIGIN
+        sync: false # e.g. https://smart-migration-staging.onrender.com
+      - key: DATABASE_URL
+        sync: false # Supabase transaction pooler (6543) ?pgbouncer=true&connection_limit=1
+      - key: DIRECT_URL
+        sync: false # Supabase session/direct (5432)
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 8h
+      # NOTE: Render free instances have an ephemeral disk — uploaded evidence is
+      # lost on restart/redeploy. Acceptable for synthetic QA data only.
+      - key: STORAGE_DIR
+        value: ./storage
+      - key: MAX_UPLOAD_MB
+        value: "10"
+      - key: PAYMENT_MODE
+        value: simulated
+      - key: PAYMENT_WEBHOOK_SECRET
+        generateValue: true
+      - key: ASSESSMENT_FEE_MINOR
+        value: "5000"
+      - key: ASSESSMENT_FEE_CURRENCY
+        value: USD
+      - key: PATHWAY_STALE_DAYS
+        value: "180"
