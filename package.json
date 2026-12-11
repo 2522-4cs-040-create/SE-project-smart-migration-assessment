@@ -1,0 +1,17 @@
+{
+  "name": "smart-migration-assessment",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Smart Migration & Relocation Assessment System (academic project)",
+  "workspaces": ["backend", "frontend"],
+  "scripts": {
+    "dev:backend": "npm run dev -w backend",
+    "dev:frontend": "npm run dev -w frontend",
+    "db:setup": "npm run db:setup -w backend",
+    "lint": "npm run lint -w backend && npm run lint -w frontend",
+    "typecheck": "npm run typecheck -w backend && npm run typecheck -w frontend",
+    "test": "npm run test -w backend && npm run test -w frontend",
+    "build": "npm run build -w backend && npm run build -w frontend"
+  },
+  "engines": { "node": ">=20" }
+}

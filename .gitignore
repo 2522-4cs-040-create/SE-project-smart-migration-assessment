@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+backend/storage/
+*.log
+.DS_Store
+playwright-report/
+test-results/
+!test-results.md
+backend/storage-test/

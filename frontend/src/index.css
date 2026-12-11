@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-50: #e8f4f3;
+  --color-brand-100: #d0ebe9;
+  --color-brand-500: #0a9890;
+  --color-brand-600: #087f79;
+  --color-brand-700: #066660;
+  --color-ink-900: #102c3b;
+  --color-ink-800: #17384b;
+  --color-ink-700: #245061;
+  --color-ink-500: #637685;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  body { @apply bg-slate-100 text-ink-900 antialiased; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand-600; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; }
+  main { margin: 0 !important; padding: 0 !important; }
+}

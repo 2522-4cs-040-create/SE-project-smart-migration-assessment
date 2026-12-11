@@ -1,0 +1,331 @@
+// Mirrors supabase/schema.sql exactly. The SQL file is the source of truth for
+// the database structure (paste it into Supabase); this file only lets Prisma
+// generate a typed client. Do NOT run `prisma migrate` / `db push` against
+// Supabase — change supabase/schema.sql and this file together instead.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  CUSTOMER
+  REVIEWER
+  BUSINESS_OWNER
+
+  @@map("user_role")
+}
+
+enum ApplicationStatus {
+  DRAFT
+  PAYMENT_PENDING
+  SUBMITTED
+  ASSIGNED
+  IN_REVIEW
+  NEEDS_INFORMATION
+  APPROVED
+  RELEASED
+
+  @@map("application_status")
+}
+
+enum DocumentCategory {
+  IDENTITY
+  EDUCATION
+  EMPLOYMENT
+  LANGUAGE
+  FUNDS
+  OTHER
+
+  @@map("document_category")
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+
+  @@map("verification_status")
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+
+  @@map("payment_status")
+}
+
+enum AssessmentStatus {
+  OPEN
+  CALCULATED
+  INVALIDATED
+  FINALIZED
+
+  @@map("assessment_status")
+}
+
+enum EligibilityStatus {
+  ELIGIBLE
+  INELIGIBLE
+  UNKNOWN
+
+  @@map("eligibility_status")
+}
+
+enum ReportStatus {
+  DRAFT
+  APPROVED
+  RELEASED
+  SUPERSEDED
+
+  @@map("report_status")
+}
+
+model User {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email             String   @unique
+  passwordHash      String   @map("password_hash")
+  fullName          String   @map("full_name")
+  role              Role     @default(CUSTOMER)
+  active            Boolean  @default(true)
+  canApproveReports Boolean  @default(false) @map("can_approve_reports")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  customerApplications Application[]  @relation("CustomerApplications")
+  reviewerApplications Application[]  @relation("ReviewerApplications")
+  verifiedDocuments    Document[]
+  scoreConfigs         ScoreConfig[]
+  assessments          Assessment[]
+  reportsCreated       Report[]       @relation("ReportCreatedBy")
+  reportsApproved      Report[]       @relation("ReportApprovedBy")
+  auditLogs            AuditLog[]
+
+  @@index([role], map: "users_role_idx")
+  @@map("users")
+}
+
+model Application {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference      String            @unique @default(dbgenerated("('PA-'::text || lpad((nextval('application_ref_seq'::regclass))::text, 6, '0'::text))"))
+  customerId     String            @map("customer_id") @db.Uuid
+  reviewerId     String?           @map("reviewer_id") @db.Uuid
+  status         ApplicationStatus @default(DRAFT)
+  title          String            @default("Relocation assessment")
+  correctionNote String?           @map("correction_note")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  customer         User              @relation("CustomerApplications", fields: [customerId], references: [id], onDelete: Restrict)
+  reviewer         User?             @relation("ReviewerApplications", fields: [reviewerId], references: [id], onDelete: Restrict)
+  profileRevisions ProfileRevision[]
+  documents        Document[]
+  payments         Payment[]
+  assessments      Assessment[]
+  reports          Report[]
+
+  @@index([status], map: "applications_status_idx")
+  @@index([customerId], map: "applications_customer_idx")
+  @@index([reviewerId], map: "applications_reviewer_idx")
+  @@map("applications")
+}
+
+model ProfileRevision {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  applicationId String    @map("application_id") @db.Uuid
+  version       Int
+  profileJson   Json      @default("{}") @map("profile_json")
+  submittedAt   DateTime? @map("submitted_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  application Application  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  assessments Assessment[]
+
+  @@unique([applicationId, version], map: "profile_revisions_version_unique")
+  @@index([applicationId], map: "profile_revisions_application_idx")
+  @@map("profile_revisions")
+}
+
+model Document {
+  id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  applicationId      String             @map("application_id") @db.Uuid
+  category           DocumentCategory   @default(OTHER)
+  originalName       String             @map("original_name")
+  storageKey         String             @unique @map("storage_key")
+  mime               String
+  size               Int
+  sha256             String
+  verificationStatus VerificationStatus @default(PENDING) @map("verification_status")
+  verifiedBy         String?            @map("verified_by") @db.Uuid
+  verifiedAt         DateTime?          @map("verified_at") @db.Timestamptz(6)
+  reason             String?
+  uploadedAt         DateTime           @default(now()) @map("uploaded_at") @db.Timestamptz(6)
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  verifier    User?       @relation(fields: [verifiedBy], references: [id], onDelete: Restrict)
+
+  @@index([applicationId], map: "documents_application_idx")
+  @@index([verificationStatus], map: "documents_status_idx")
+  @@map("documents")
+}
+
+model Payment {
+  id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  applicationId     String        @map("application_id") @db.Uuid
+  provider          String        @default("SIMULATED")
+  providerReference String        @unique @map("provider_reference")
+  amountMinor       Int           @map("amount_minor")
+  currency          String        @db.Char(3)
+  status            PaymentStatus @default(PENDING)
+  failureReason     String?       @map("failure_reason")
+  confirmedAt       DateTime?     @map("confirmed_at") @db.Timestamptz(6)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  application Application    @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  events      PaymentEvent[]
+
+  @@index([applicationId], map: "payments_application_idx")
+  @@index([status], map: "payments_status_idx")
+  @@map("payments")
+}
+
+model PaymentEvent {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  providerEventId String   @unique @map("provider_event_id")
+  paymentId       String   @map("payment_id") @db.Uuid
+  payload         Json
+  receivedAt      DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@map("payment_events")
+}
+
+model Pathway {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code        String    @unique
+  destination String
+  name        String
+  description String    @default("")
+  active      Boolean   @default(true)
+  sourceUrl   String    @map("source_url")
+  checkedAt   DateTime? @map("checked_at") @db.Date
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  configs ScoreConfig[]
+  scores  PathwayScore[]
+
+  @@index([destination], map: "pathways_destination_idx")
+  @@map("pathways")
+}
+
+model ScoreConfig {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pathwayId   String    @map("pathway_id") @db.Uuid
+  version     Int
+  rulesJson   Json      @map("rules_json")
+  weightsJson Json      @map("weights_json")
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(6)
+  createdBy   String    @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  pathway Pathway        @relation(fields: [pathwayId], references: [id], onDelete: Restrict)
+  creator User           @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  scores  PathwayScore[]
+
+  @@unique([pathwayId, version], map: "score_configs_version_unique")
+  @@index([pathwayId], map: "score_configs_pathway_idx")
+  @@map("score_configs")
+}
+
+model Assessment {
+  id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  applicationId     String           @map("application_id") @db.Uuid
+  profileRevisionId String           @map("profile_revision_id") @db.Uuid
+  reviewerId        String           @map("reviewer_id") @db.Uuid
+  status            AssessmentStatus @default(OPEN)
+  notes             String?
+  frozenConfigIds   Json             @default("[]") @map("frozen_config_ids")
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  application     Application     @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  profileRevision ProfileRevision @relation(fields: [profileRevisionId], references: [id], onDelete: Restrict)
+  reviewer        User            @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+  scores          PathwayScore[]
+  reports         Report[]
+
+  @@index([applicationId], map: "assessments_application_idx")
+  @@index([reviewerId], map: "assessments_reviewer_idx")
+  @@index([status], map: "assessments_status_idx")
+  @@map("assessments")
+}
+
+model PathwayScore {
+  id                  String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assessmentId        String            @map("assessment_id") @db.Uuid
+  scoreConfigId       String            @map("score_config_id") @db.Uuid
+  pathwayId           String            @map("pathway_id") @db.Uuid
+  eligibility         EligibilityStatus
+  total               Decimal           @db.Decimal(6, 2)
+  breakdownJson       Json              @map("breakdown_json")
+  reasons             Json              @default("[]")
+  reviewerNotes       String?           @map("reviewer_notes")
+  evidenceDocumentIds Json              @default("[]") @map("evidence_document_ids")
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  assessment  Assessment  @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  scoreConfig ScoreConfig @relation(fields: [scoreConfigId], references: [id], onDelete: Restrict)
+  pathway     Pathway     @relation(fields: [pathwayId], references: [id], onDelete: Restrict)
+
+  @@unique([assessmentId, pathwayId], map: "pathway_scores_unique")
+  @@map("pathway_scores")
+}
+
+model Report {
+  id            String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assessmentId  String       @map("assessment_id") @db.Uuid
+  applicationId String       @map("application_id") @db.Uuid
+  revision      Int
+  contentJson   Json         @map("content_json")
+  status        ReportStatus @default(DRAFT)
+  createdBy     String       @map("created_by") @db.Uuid
+  approvedBy    String?      @map("approved_by") @db.Uuid
+  approvedAt    DateTime?    @map("approved_at") @db.Timestamptz(6)
+  releasedAt    DateTime?    @map("released_at") @db.Timestamptz(6)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  assessment  Assessment  @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  creator     User        @relation("ReportCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  approver    User?       @relation("ReportApprovedBy", fields: [approvedBy], references: [id], onDelete: Restrict)
+
+  @@unique([applicationId, revision], map: "reports_revision_unique")
+  @@index([applicationId], map: "reports_application_idx")
+  @@index([status], map: "reports_status_idx")
+  @@map("reports")
+}
+
+model AuditLog {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  metadata   Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId], map: "audit_logs_entity_idx")
+  @@index([actorId], map: "audit_logs_actor_idx")
+  @@map("audit_logs")
+}
