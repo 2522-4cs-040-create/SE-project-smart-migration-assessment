@@ -1,3 +1,856 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pathway — Migration Assessment</title><style>*{box-sizing:border-box}body{margin:0;font:15px system-ui;color:#182b3a;background:#f3f6fa}button,input,select,textarea{font:inherit}button{cursor:pointer;border:0;border-radius:8px;padding:11px 16px;background:#087f79;color:white}button.alt{background:#e8f1f2;color:#145d60}input,select,textarea{width:100%;padding:12px;border:1px solid #d4dee5;border-radius:8px;margin:6px 0 15px;background:white}label{font-weight:600}aside{background:#102c3b;color:white;width:245px;position:fixed;inset:0 auto 0 0;padding:25px 18px}aside button{display:block;width:100%;text-align:left;background:transparent;margin:5px 0}aside button:hover,aside button.active{background:#245061}main{margin-left:245px;padding:32px;max-width:1500px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:25px}h1,h2,h3{margin:0 0 12px}p{line-height:1.6;color:#637685}.brand{font-size:25px;font-weight:800;letter-spacing:-1px}.muted{color:#9db7c3;font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:18px}.card{background:white;border:1px solid #e0e7ed;border-radius:14px;padding:22px;margin-bottom:18px;box-shadow:0 3px 12px #17384b08}.hero{background:linear-gradient(110deg,#123e50,#087f79);color:white;padding:30px;border-radius:15px;margin-bottom:22px}.hero p{color:#d5efed}.num{font-size:34px;font-weight:750}.pill{display:inline-block;background:#e1f4ee;color:#17694e;border-radius:20px;padding:5px 10px;font-size:12px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:14px 9px;border-bottom:1px solid #e7edf1}th{font-size:12px;color:#687b88;text-transform:uppercase}.scroll{overflow:auto}.login{max-width:480px;margin:6vh auto;padding:20px}.bar{height:9px;background:#e3ecef;border-radius:9px;overflow:hidden;margin:8px 0 18px}.bar i{display:block;height:100%;background:#087f79}.notice{background:#fff4db;color:#79520a;padding:12px;border-radius:8px;margin-bottom:18px;font-size:13px}.actions{display:flex;gap:10px;flex-wrap:wrap}.small{font-size:12px;color:#71838e}@media(max-width:700px){aside{position:static;width:auto}aside button{display:inline-block;width:auto}main{margin:0;padding:16px}header{flex-wrap:wrap}}@media print{aside,header,button,.notice{display:none}main{margin:0}}</style><body><div id="app"></div><script>
-const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const defaults={users:[{email:'customer@demo.com',name:'Ayesha Khan',role:'Customer',password:'demo123'},{email:'reviewer@demo.com',name:'Sara Ahmed',role:'Reviewer',password:'demo123'},{email:'owner@demo.com',name:'Admin',role:'Business Owner',password:'demo123'}],apps:[{id:'PA-1001',email:'customer@demo.com',name:'Ayesha Khan',age:29,education:'Masters',experience:5,language:8,funds:20000,goal:'Skilled employment',docs:['degree.pdf','cv.pdf'],paid:true,verified:false,status:'Submitted'}],weights:[25,25,15,20,15]};let db;try{db=JSON.parse(localStorage.getItem('pathway-demo-v1'))||defaults}catch{db=defaults}let user=null,page='Dashboard',selected=null;const save=()=>localStorage.setItem('pathway-demo-v1',JSON.stringify(db));const factors=['Education','Experience','Age','Language','Funds'];const countries=['Canada','Australia','Germany','New Zealand','Ireland'];const navs={'Customer':['Dashboard','My Applications','New Application'],'Reviewer':['Dashboard','Assessment Queue'],'Business Owner':['Dashboard','All Applications','Score Configuration','Payments']};function login(signup=false){$('app').innerHTML=`<div class="login"><div class="brand">◈ Pathway</div><p>Migration & relocation assessment portal</p><div class="card"><h1>${signup?'Create account':'Welcome back'}</h1><div class="notice">Local interactive demo. Use fictional data only.</div><form id="auth">${signup?'<label>Full name</label><input name="name" required>':''}<label>Email</label><input name="email" type="email" required><label>Password</label><input name="password" type="password" minlength="6" required><button>${signup?'Sign up':'Sign in'}</button> <button type="button" class="alt" onclick="login(${!signup})">${signup?'Sign in':'Create account'}</button></form></div><div class="card"><h3>Explore demo roles</h3><div class="actions">${defaults.users.slice(0,3).map((u,i)=>`<button class="alt" onclick="demo(${i})">${u.role}</button>`).join('')}</div><p class="small">Demo accounts use password demo123.</p></div></div>`;$('auth').onsubmit=e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));f.email=f.email.toLowerCase();if(signup){if(db.users.some(u=>u.email===f.email))return alert('Email already registered');user={...f,role:'Customer'};db.users.push(user);save()}else{user=db.users.find(u=>u.email===f.email&&u.password===f.password);if(!user)return alert('Invalid credentials')}go('Dashboard')}}function demo(i){user=db.users.find(u=>u.email===defaults.users[i].email);go('Dashboard')}function go(p,id){page=p;selected=id;render()}function mine(){return user.role==='Customer'?db.apps.filter(a=>a.email===user.email):db.apps}function table(arr){return `<div class="card scroll"><table><thead><tr><th>Application</th><th>Customer</th><th>Payment</th><th>Status</th><th></th></tr></thead><tbody>${arr.map(a=>`<tr><td>${esc(a.id)}</td><td>${esc(a.name)}</td><td>${a.paid?'Confirmed':'Pending'}</td><td><span class="pill">${esc(a.status)}</span></td><td><button class="alt" onclick="go('Details','${a.id}')">Open →</button></td></tr>`).join('')||'<tr><td colspan="5">No applications yet.</td></tr>'}</tbody></table></div>`}function render(){let arr=mine(),body='';if(page==='Dashboard'){body=`<div class="hero"><div class="small" style="color:#c4e6e4">YOUR WORKSPACE</div><h1>Welcome, ${esc(user.name)}</h1><p>Manage relocation assessments with confidence.</p>${user.role==='Customer'?'<button class="alt" onclick="go(\'New Application\')">+ New assessment</button>':''}</div><div class="grid">${[['Total applications',arr.length],['In progress',arr.filter(a=>a.status!=='Released').length],['Completed',arr.filter(a=>a.status==='Released').length],['Paid assessments',arr.filter(a=>a.paid).length]].map(([k,v])=>`<div class="card"><p>${k}</p><div class="num">${v}</div></div>`).join('')}</div><h2>Recent applications</h2>${table(arr)}`}else if(page==='New Application'&&user.role==='Customer'){body=`<div class="card"><h2>Personal profile & evidence</h2><form id="newapp"><div class="grid">${[['name','Full name','text'],['age','Age','number'],['experience','Work experience (years)','number'],['language','Language proficiency (0–10)','number'],['funds','Available funds (USD)','number']].map(([n,l,t])=>`<div><label>${l}</label><input name="${n}" type="${t}" ${t==='number'?'min="0" max="'+({age:120,experience:80,language:10,funds:100000000}[n])+'"':''} required></div>`).join('')}<div><label>Education</label><select name="education"><option>High school</option><option>Bachelors</option><option>Masters</option><option>PhD</option></select></div></div><label>Relocation goal</label><textarea name="goal" required></textarea><label>Supporting documents (filenames only)</label><input type="file" id="docs" multiple required><button>Submit application</button></form></div>`}else if(page==='Score Configuration'&&user.role==='Business Owner'){body=`<div class="card"><h2>Assessment weights</h2><p>Configure the five scoring factors. Total must equal 100.</p><form id="weights">${factors.map((f,i)=>`<label>${f}</label><input type="number" min="0" max="100" name="w${i}" value="${db.weights[i]}" required>`).join('')}<button>Save configuration</button></form></div>`}else if(page==='Details'){let a=arr.find(x=>x.id===selected);if(!a)return go('Dashboard');body=`<div class="card"><h2>${esc(a.id)} · ${esc(a.name)}</h2><span class="pill">${esc(a.status)}</span><div class="grid">${['age','education','experience','language','funds','goal'].map(k=>`<div><p>${k}</p><strong>${esc(a[k])}</strong></div>`).join('')}</div><h3>Evidence</h3><p>${a.docs.map(esc).join(', ')}</p><p>Payment: ${a.paid?'Confirmed':'Pending'} · Evidence: ${a.verified?'Verified':'Not verified'}</p>${user.role==='Customer'&&!a.paid?`<button onclick="pay('${a.id}')">Pay demo assessment fee — $50</button>`:''}${user.role==='Reviewer'&&a.paid&&a.status!=='Released'?`<div class="actions"><button onclick="verify('${a.id}')">Verify evidence</button><button onclick="score('${a.id}')">Calculate draft scores</button></div>`:''}</div>`;if(a.results&&(user.role!=='Customer'||a.status==='Released'))body+=`<div class="card"><h2>${a.status==='Released'?'Final':'Draft'} assessment report</h2><p>Illustrative suitability scores, not official eligibility or visa approval probabilities.</p>${a.results.map((r,i)=>`<h3>${i+1}. ${esc(r.country)} — ${r.score}/100</h3><div class="bar"><i style="width:${r.score}%"></i></div>`).join('')}${user.role==='Reviewer'&&a.status!=='Released'?`<form id="approve"><label>Assessor notes</label><textarea name="notes" required></textarea><button>Approve & release report</button></form>`:`<p>${esc(a.notes||'')}</p><button class="alt" onclick="print()">Print report</button>`}</div>`}else if(page==='Payments'){body=table(arr.filter(a=>a.paid))}else{body=table(arr)}$('app').innerHTML=`<aside><div class="brand">◈ Pathway</div><p class="muted">ASSESSMENT PORTAL</p><hr style="border:0;border-top:1px solid #355363"><p class="muted">${esc(user.role)}</p>${navs[user.role].map(n=>`<button class="${page===n?'active':''}" onclick="go('${n}')">${n}</button>`).join('')}<hr style="border:0;border-top:1px solid #355363"><button onclick="user=null;login()">Sign out ↗</button></aside><main><header><div><div class="small">WORKSPACE / ${esc(user.role)}</div><h1>${esc(page)}</h1></div><div><strong>${esc(user.name)}</strong><div class="small">${esc(user.email)}</div></div></header><div class="notice">Prototype · local browser storage · simulated payments and assessment rules</div>${body}</main>`;if($('newapp'))$('newapp').onsubmit=e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));db.apps.push({...f,id:'PA-'+Date.now(),email:user.email,docs:Array.from($('docs').files).map(x=>x.name),paid:false,verified:false,status:'Awaiting payment'});save();go('My Applications')};if($('weights'))$('weights').onsubmit=e=>{e.preventDefault();let w=Array.from(new FormData(e.target).values()).map(Number);if(w.reduce((a,b)=>a+b,0)!==100)return alert('Weights must total 100');db.weights=w;save();alert('Configuration saved')};if($('approve'))$('approve').onsubmit=e=>{e.preventDefault();let a=arr.find(x=>x.id===selected);a.notes=new FormData(e.target).get('notes');a.status='Released';save();render()}}function pay(id){let a=mine().find(x=>x.id===id);if(user.role!=='Customer'||!a)return;if(confirm('Simulate successful $50 payment?')){a.paid=true;a.status='Submitted';save();render()}}function verify(id){let a=db.apps.find(x=>x.id===id);if(user.role!=='Reviewer'||!a.paid||a.status==='Released')return;a.verified=true;a.status='In review';save();render()}function score(id){let a=db.apps.find(x=>x.id===id);if(user.role!=='Reviewer'||!a.paid||!a.verified||a.status==='Released')return alert('Verify evidence first');let f=[({'High school':.35,Bachelors:.7,Masters:.9,PhD:1}[a.education]||0),Math.min(a.experience/8,1),a.age>=21&&a.age<=40?1:.5,Math.min(a.language/10,1),Math.min(a.funds/30000,1)];let modifiers=[[1,1,1,1,1],[.95,1,.95,1,.9],[1,.9,1,.8,1],[.9,.95,.9,1,.9],[.9,1,.9,.9,.85]];a.results=countries.map((country,i)=>({country,score:Math.round(f.reduce((s,v,j)=>s+v*db.weights[j]*modifiers[i][j],0))})).sort((a,b)=>b.score-a.score).slice(0,3);a.status='Draft ready';save();render()}login();</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pathway — Smart Migration & Relocation Assessment</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --sidebar: #0f172a;
+    --sidebar-hover: #1e293b;
+    --primary: #0d9488;
+    --primary-dark: #0f766e;
+    --primary-soft: #f0fdfa;
+    --text: #0f172a;
+    --text-muted: #64748b;
+    --border: #e2e8f0;
+    --radius: 14px;
+    --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
+    --shadow-md: 0 10px 25px -5px rgba(15, 23, 42, 0.06), 0 8px 10px -6px rgba(15, 23, 42, 0.02);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-size: 14.5px;
+    color: var(--text);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select, textarea { font: inherit; }
+  
+  /* Buttons */
+  button {
+    cursor: pointer;
+    border: 0;
+    border-radius: 10px;
+    padding: 10px 18px;
+    font-weight: 600;
+    font-size: 14px;
+    background: var(--primary);
+    color: white;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: all 0.18s ease;
+    box-shadow: 0 2px 6px rgba(13, 148, 136, 0.22);
+  }
+  button:hover { background: var(--primary-dark); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(13, 148, 136, 0.3); }
+  button:active { transform: translateY(0); }
+  button.alt {
+    background: #f1f5f9;
+    color: #334155;
+    box-shadow: none;
+    border: 1px solid #e2e8f0;
+  }
+  button.alt:hover { background: #e2e8f0; color: #0f172a; }
+  button.hero-btn {
+    background: #ffffff;
+    color: #0f766e;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  }
+  button.hero-btn:hover { background: #f0fdfa; transform: translateY(-1px); }
+
+  /* Inputs */
+  input, select, textarea {
+    width: 100%;
+    padding: 11px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin: 6px 0 16px;
+    background: #ffffff;
+    color: var(--text);
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+  }
+  textarea { min-height: 95px; resize: vertical; }
+  label { font-weight: 600; font-size: 13px; color: #334155; display: block; }
+
+  /* Sidebar */
+  aside {
+    background: var(--sidebar);
+    color: white;
+    width: 260px;
+    position: fixed;
+    inset: 0 auto 0 0;
+    padding: 24px 16px;
+    display: flex;
+    flex-direction: column;
+    z-index: 20;
+  }
+  .brand-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 8px;
+    margin-bottom: 6px;
+  }
+  .brand-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #14b8a6, #0284c7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 18px;
+    color: white;
+    box-shadow: 0 4px 12px rgba(20, 184, 166, 0.35);
+  }
+  .brand { font-size: 21px; font-weight: 800; letter-spacing: -0.6px; color: #ffffff; }
+  .muted-label {
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 0 10px;
+    margin: 18px 0 8px;
+  }
+  aside button {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    color: #94a3b8;
+    padding: 11px 12px;
+    margin: 3px 0;
+    border-radius: 10px;
+    box-shadow: none;
+    font-weight: 500;
+  }
+  aside button svg { width: 18px; height: 18px; opacity: 0.75; flex-shrink: 0; }
+  aside button:hover { background: var(--sidebar-hover); color: #f8fafc; transform: none; box-shadow: none; }
+  aside button.active {
+    background: linear-gradient(90deg, rgba(20, 184, 166, 0.18), rgba(20, 184, 166, 0.05));
+    color: #2dd4bf;
+    font-weight: 600;
+    border-left: 3px solid #2dd4bf;
+    border-radius: 4px 10px 10px 4px;
+  }
+  aside button.active svg { opacity: 1; color: #2dd4bf; }
+  .sidebar-footer {
+    margin-top: auto;
+    padding-top: 16px;
+    border-top: 1px solid #1e293b;
+  }
+  .signout-btn { color: #f87171 !important; }
+  .signout-btn:hover { background: rgba(239, 68, 68, 0.12) !important; color: #fca5a5 !important; }
+
+  /* Main Layout */
+  main { margin-left: 260px; padding: 32px 38px; max-width: 1440px; }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 24px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.5px; margin: 2px 0 0; }
+  h2 { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; margin: 0 0 14px; }
+  h3 { font-size: 15px; font-weight: 700; margin: 0 0 8px; }
+  p { line-height: 1.6; color: var(--text-muted); margin: 0 0 12px; }
+
+  /* User Profile Chip */
+  .user-chip {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: white;
+    padding: 8px 14px 8px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+  }
+  .avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #0d9488, #0284c7);
+    color: white;
+    font-weight: 700;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Notice Banner */
+  .notice {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+    padding: 11px 16px;
+    border-radius: 10px;
+    margin-bottom: 22px;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 500;
+  }
+
+  /* Hero Banner */
+  .hero {
+    background: radial-gradient(circle at top right, #14b8a6 0%, #0f766e 45%, #115e59 100%);
+    color: white;
+    padding: 32px 34px;
+    border-radius: 18px;
+    margin-bottom: 24px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 12px 30px -8px rgba(13, 148, 136, 0.35);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 20px;
+  }
+  .hero::after {
+    content: "";
+    position: absolute;
+    right: -40px;
+    top: -60px;
+    width: 260px;
+    height: 260px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.07);
+    pointer-events: none;
+  }
+  .hero h1 { color: white; font-size: 28px; margin: 4px 0 8px; }
+  .hero p { color: #ccfbf1; margin: 0 0 18px; max-width: 520px; font-size: 15px; }
+  .hero-badge {
+    display: inline-block;
+    background: rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(4px);
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #f0fdfa;
+  }
+
+  /* Cards & KPI Grid */
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 18px; margin-bottom: 24px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px;
+    margin-bottom: 20px;
+    box-shadow: var(--shadow-sm);
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+  .kpi-card { margin-bottom: 0; position: relative; }
+  .kpi-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+  .kpi-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .kpi-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .kpi-icon svg { width: 20px; height: 20px; }
+  .num { font-size: 32px; font-weight: 800; letter-spacing: -0.8px; color: var(--text); }
+
+  /* Status Pills */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .pill::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .pill.warn { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+  .pill.info { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+
+  /* Tables */
+  .scroll { overflow-x: auto; padding: 0; }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left;
+    padding: 14px 20px;
+    background: #f8fafc;
+    border-bottom: 1px solid var(--border);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  td {
+    text-align: left;
+    padding: 16px 20px;
+    border-bottom: 1px solid #f1f5f9;
+    font-size: 14px;
+  }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr { transition: background 0.15s; }
+  tbody tr:hover { background: #f8fafc; }
+
+  /* Progress Bars */
+  .bar { height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin: 8px 0 18px; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, #0d9488, #0284c7); border-radius: 999px; transition: width 0.5s ease; }
+
+  /* Login Screen */
+  .login-wrapper {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: radial-gradient(circle at top left, #f0fdfa 0%, #f8fafc 50%, #e0f2fe 100%);
+  }
+  .login { width: 100%; max-width: 440px; }
+  .login-header { text-align: center; margin-bottom: 24px; }
+  .login-header .brand-icon { width: 46px; height: 46px; font-size: 22px; margin: 0 auto 12px; }
+  .role-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .role-btn {
+    flex-direction: column;
+    padding: 10px 8px;
+    font-size: 12.5px;
+    text-align: center;
+    background: #f8fafc;
+  }
+  .role-btn:hover { background: #f0fdfa; border-color: #99f6e4; color: #0f766e; }
+
+  /* Utilities */
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .small { font-size: 12px; color: var(--text-muted); font-weight: 500; }
+  .detail-box {
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    padding: 14px 16px;
+    border-radius: 10px;
+  }
+  .detail-box p { font-size: 12px; text-transform: uppercase; font-weight: 700; letter-spacing: 0.04em; margin-bottom: 4px; }
+  .detail-box strong { font-size: 15px; color: var(--text); }
+
+  @media (max-width: 820px) {
+    aside { position: static; width: auto; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 14px 16px; }
+    .muted-label, .sidebar-footer { display: none; }
+    aside button { width: auto; padding: 8px 12px; }
+    main { margin: 0; padding: 20px 16px; }
+    header { flex-wrap: wrap; }
+  }
+  @media print {
+    aside, header, button, .notice { display: none !important; }
+    main { margin: 0; padding: 0; }
+    .card { box-shadow: none; border: 1px solid #ccc; }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const $ = id => document.getElementById(id),
+      esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const icons = {
+  'Dashboard': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>',
+  'My Applications': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+  'New Application': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>',
+  'Assessment Queue': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+  'All Applications': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+  'Score Configuration': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+  'Payments': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>'
+};
+
+const countryFlags = { 'Canada': '🇨🇦', 'Australia': '🇦🇺', 'Germany': '🇩🇪', 'New Zealand': '🇳🇿', 'Ireland': '🇮🇪' };
+
+const defaults = {
+  users: [
+    { email: 'customer@demo.com', name: 'Ayesha Khan', role: 'Customer', password: 'demo123' },
+    { email: 'reviewer@demo.com', name: 'Sara Ahmed', role: 'Reviewer', password: 'demo123' },
+    { email: 'owner@demo.com', name: 'Admin', role: 'Business Owner', password: 'demo123' }
+  ],
+  apps: [
+    { id: 'PA-1001', email: 'customer@demo.com', name: 'Ayesha Khan', age: 29, education: 'Masters', experience: 5, language: 8, funds: 20000, goal: 'Skilled employment', docs: ['degree.pdf', 'cv.pdf'], paid: true, verified: false, status: 'Submitted' }
+  ],
+  weights: [25, 25, 15, 20, 15]
+};
+
+let db;
+try { db = JSON.parse(localStorage.getItem('pathway-demo-v1')) || defaults; } catch { db = defaults; }
+let user = null, page = 'Dashboard', selected = null;
+const save = () => localStorage.setItem('pathway-demo-v1', JSON.stringify(db));
+const factors = ['Education', 'Experience', 'Age', 'Language', 'Funds'];
+const countries = ['Canada', 'Australia', 'Germany', 'New Zealand', 'Ireland'];
+const navs = {
+  'Customer': ['Dashboard', 'My Applications', 'New Application'],
+  'Reviewer': ['Dashboard', 'Assessment Queue'],
+  'Business Owner': ['Dashboard', 'All Applications', 'Score Configuration', 'Payments']
+};
+
+function statusBadge(s) {
+  let cls = s === 'Released' ? '' : (s === 'Awaiting payment' ? 'warn' : 'info');
+  return `<span class="pill ${cls}">${esc(s)}</span>`;
+}
+
+function login(signup = false) {
+  $('app').innerHTML = `
+    <div class="login-wrapper">
+      <div class="login">
+        <div class="login-header">
+          <div class="brand-icon">◈</div>
+          <div class="brand" style="color:#0f172a;font-size:26px">Pathway</div>
+          <p style="margin-top:4px">Smart Migration & Relocation Assessment Portal</p>
+        </div>
+        <div class="card" style="padding:28px">
+          <h2 style="font-size:20px;margin-bottom:6px">${signup ? 'Create your account' : 'Welcome back'}</h2>
+          <p class="small" style="margin-bottom:16px">${signup ? 'Start your global relocation assessment' : 'Sign in to access your assessment workspace'}</p>
+          <div class="notice">⚡ Local interactive demo. Use fictional data only.</div>
+          <form id="auth">
+            ${signup ? '<label>Full name</label><input name="name" placeholder="e.g. Ayesha Khan" required>' : ''}
+            <label>Email address</label>
+            <input name="email" type="email" placeholder="name@example.com" required>
+            <label>Password</label>
+            <input name="password" type="password" minlength="6" placeholder="••••••••" required>
+            <div style="display:flex;gap:10px;margin-top:6px">
+              <button style="flex:1">${signup ? 'Create account' : 'Sign in'}</button>
+              <button type="button" class="alt" onclick="login(${!signup})">${signup ? 'Sign in instead' : 'Register'}</button>
+            </div>
+          </form>
+        </div>
+        <div class="card" style="padding:20px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <h3 style="margin:0;font-size:13.5px">Instant Demo Access</h3>
+            <span class="small">Pass: demo123</span>
+          </div>
+          <div class="role-grid">
+            ${defaults.users.slice(0, 3).map((u, i) => `
+              <button type="button" class="alt role-btn" onclick="demo(${i})">
+                <strong style="color:#0f172a">${u.role}</strong>
+                <span class="small" style="font-size:11px">${u.name}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  $('auth').onsubmit = e => {
+    e.preventDefault();
+    let f = Object.fromEntries(new FormData(e.target));
+    f.email = f.email.toLowerCase();
+    if (signup) {
+      if (db.users.some(u => u.email === f.email)) return alert('Email already registered');
+      user = { ...f, role: 'Customer' };
+      db.users.push(user);
+      save();
+    } else {
+      user = db.users.find(u => u.email === f.email && u.password === f.password);
+      if (!user) return alert('Invalid credentials');
+    }
+    go('Dashboard');
+  };
+}
+
+function demo(i) {
+  user = db.users.find(u => u.email === defaults.users[i].email);
+  go('Dashboard');
+}
+
+function go(p, id) {
+  page = p;
+  selected = id;
+  render();
+}
+
+function mine() {
+  return user.role === 'Customer' ? db.apps.filter(a => a.email === user.email) : db.apps;
+}
+
+function table(arr) {
+  return `
+    <div class="card scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Application ID</th>
+            <th>Applicant</th>
+            <th>Payment Status</th>
+            <th>Assessment Status</th>
+            <th style="text-align:right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${arr.map(a => `
+            <tr>
+              <td><strong style="color:#0f766e">${esc(a.id)}</strong></td>
+              <td>
+                <div style="font-weight:600;color:#0f172a">${esc(a.name)}</div>
+                <div class="small">${esc(a.education)} · ${esc(a.experience)} yrs exp</div>
+              </td>
+              <td>
+                <span style="font-weight:600;font-size:13px;color:${a.paid ? '#059669' : '#d97706'}">
+                  ${a.paid ? '✓ Confirmed ($50)' : '⏳ Pending'}
+                </span>
+              </td>
+              <td>${statusBadge(a.status)}</td>
+              <td style="text-align:right">
+                <button class="alt" style="padding:7px 14px;font-size:13px" onclick="go('Details','${a.id}')">View Details →</button>
+              </td>
+            </tr>
+          `).join('') || '<tr><td colspan="5" style="text-align:center;padding:32px;color:#64748b">No applications found in this view.</td></tr>'}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+function render() {
+  let arr = mine(), body = '';
+
+  if (page === 'Dashboard') {
+    const kpis = [
+      ['Total Applications', arr.length, '#eff6ff', '#2563eb', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>'],
+      ['In Progress', arr.filter(a => a.status !== 'Released').length, '#fffbeb', '#d97706', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>'],
+      ['Completed Reports', arr.filter(a => a.status === 'Released').length, '#ecfdf5', '#059669', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>'],
+      ['Paid Assessments', arr.filter(a => a.paid).length, '#f5f3ff', '#7c3aed', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>']
+    ];
+
+    body = `
+      <div class="hero">
+        <div>
+          <span class="hero-badge">YOUR WORKSPACE · ${esc(user.role.toUpperCase())}</span>
+          <h1>Welcome back, ${esc(user.name)}</h1>
+          <p>Track relocation eligibility, upload credentials, and review multi-country migration assessments in one place.</p>
+          ${user.role === 'Customer' ? '<button class="hero-btn" onclick="go(\'New Application\')">+ Start New Assessment</button>' : ''}
+        </div>
+      </div>
+
+      <div class="grid">
+        ${kpis.map(([label, val, bg, color, svg]) => `
+          <div class="card kpi-card">
+            <div class="kpi-top">
+              <span class="small" style="font-weight:600;color:#475569">${label}</span>
+              <div class="kpi-icon" style="background:${bg};color:${color}">${svg}</div>
+            </div>
+            <div class="num">${val}</div>
+          </div>
+        `).join('')}
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <h2 style="margin:0">Recent Applications</h2>
+        <span class="small">Showing ${arr.length} record(s)</span>
+      </div>
+      ${table(arr)}`;
+
+  } else if (page === 'New Application' && user.role === 'Customer') {
+    body = `
+      <div class="card" style="max-width:860px">
+        <h2>Personal Profile & Supporting Evidence</h2>
+        <p style="margin-bottom:20px">Provide accurate details to evaluate your suitability across top migration destinations.</p>
+        <form id="newapp">
+          <div class="grid" style="margin-bottom:4px">
+            ${[
+              ['name', 'Full legal name', 'text', 'e.g. Ayesha Khan'],
+              ['age', 'Age (years)', 'number', '29'],
+              ['experience', 'Work experience (years)', 'number', '5'],
+              ['language', 'Language proficiency (0–10)', 'number', '8'],
+              ['funds', 'Available settlement funds (USD)', 'number', '20000']
+            ].map(([n, l, t, ph]) => `
+              <div>
+                <label>${l}</label>
+                <input name="${n}" type="${t}" placeholder="${ph}" ${t === 'number' ? 'min="0" max="' + ({ age: 120, experience: 80, language: 10, funds: 100000000 }[n]) + '"' : ''} required>
+              </div>
+            `).join('')}
+            <div>
+              <label>Highest Education Level</label>
+              <select name="education">
+                <option>High school</option>
+                <option>Bachelors</option>
+                <option selected>Masters</option>
+                <option>PhD</option>
+              </select>
+            </div>
+          </div>
+          <label>Primary Relocation Goal</label>
+          <textarea name="goal" placeholder="Describe your target career path, family relocation plans, or study objectives..." required></textarea>
+          <label>Supporting Documents (Filenames recorded locally)</label>
+          <input type="file" id="docs" multiple required style="padding:10px;background:#f8fafc">
+          <div class="actions" style="margin-top:8px">
+            <button>Submit Assessment Application</button>
+            <button type="button" class="alt" onclick="go('Dashboard')">Cancel</button>
+          </div>
+        </form>
+      </div>`;
+
+  } else if (page === 'Score Configuration' && user.role === 'Business Owner') {
+    body = `
+      <div class="card" style="max-width:600px">
+        <h2>Assessment Scoring Weights</h2>
+        <p>Adjust the relative weight of each evaluation factor. Combined weights must equal <strong>100%</strong>.</p>
+        <form id="weights">
+          <div class="grid" style="grid-template-columns:1fr 1fr;gap:14px;margin-bottom:10px">
+            ${factors.map((f, i) => `
+              <div>
+                <label>${f} (%)</label>
+                <input type="number" min="0" max="100" name="w${i}" value="${db.weights[i]}" required>
+              </div>
+            `).join('')}
+          </div>
+          <button>Save Weight Configuration</button>
+        </form>
+      </div>`;
+
+  } else if (page === 'Details') {
+    let a = arr.find(x => x.id === selected);
+    if (!a) return go('Dashboard');
+    body = `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:20px">
+          <div>
+            <div style="display:flex;align-items:center;gap:10px">
+              <h2 style="margin:0;font-size:22px">${esc(a.id)} · ${esc(a.name)}</h2>
+              ${statusBadge(a.status)}
+            </div>
+            <p class="small" style="margin-top:4px">Applicant Email: ${esc(a.email)}</p>
+          </div>
+          <button class="alt" onclick="go('Dashboard')">← Back to list</button>
+        </div>
+
+        <div class="grid">
+          ${[
+            ['Age', a.age + ' years'],
+            ['Education', a.education],
+            ['Experience', a.experience + ' years'],
+            ['Language Score', a.language + ' / 10'],
+            ['Available Funds', '$' + Number(a.funds).toLocaleString()],
+            ['Relocation Goal', a.goal]
+          ].map(([label, val]) => `
+            <div class="detail-box">
+              <p>${label}</p>
+              <strong>${esc(val)}</strong>
+            </div>
+          `).join('')}
+        </div>
+
+        <div style="background:#f8fafc;border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:18px">
+          <h3 style="margin-bottom:6px">Submitted Evidence & Verification</h3>
+          <p style="margin-bottom:8px;color:#0f172a;font-weight:500">📎 ${a.docs.map(esc).join(', ')}</p>
+          <div class="small">
+            Payment: <strong style="color:${a.paid ? '#059669' : '#d97706'}">${a.paid ? 'Confirmed' : 'Pending'}</strong> &nbsp;•&nbsp;
+            Evidence Status: <strong style="color:${a.verified ? '#059669' : '#64748b'}">${a.verified ? 'Verified by Reviewer' : 'Pending Verification'}</strong>
+          </div>
+        </div>
+
+        <div class="actions">
+          ${user.role === 'Customer' && !a.paid ? `<button onclick="pay('${a.id}')">💳 Pay Demo Assessment Fee — $50</button>` : ''}
+          ${user.role === 'Reviewer' && a.paid && a.status !== 'Released' ? `
+            <button class="alt" onclick="verify('${a.id}')">✓ Verify Evidence</button>
+            <button onclick="score('${a.id}')">⚡ Calculate Draft Scores</button>
+          ` : ''}
+        </div>
+      </div>`;
+
+    if (a.results && (user.role !== 'Customer' || a.status === 'Released')) {
+      body += `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <h2 style="margin:0">${a.status === 'Released' ? 'Final' : 'Draft'} Suitability Report</h2>
+            <button class="alt" onclick="print()">🖨️ Print Report</button>
+          </div>
+          <p style="margin-bottom:20px">Illustrative country suitability scores based on configured weighting rules (not official visa guarantees).</p>
+          
+          ${a.results.map((r, i) => `
+            <div style="margin-bottom:14px">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <h3 style="margin:0">#${i + 1} ${countryFlags[r.country] || '🌍'} ${esc(r.country)}</h3>
+                <strong style="color:#0f766e;font-size:16px">${r.score} / 100</strong>
+              </div>
+              <div class="bar"><i style="width:${r.score}%"></i></div>
+            </div>
+          `).join('')}
+
+          ${user.role === 'Reviewer' && a.status !== 'Released' ? `
+            <form id="approve" style="margin-top:20px;padding-top:18px;border-top:1px solid var(--border)">
+              <label>Assessor Summary & Recommendations</label>
+              <textarea name="notes" placeholder="Enter final evaluation notes for the applicant..." required></textarea>
+              <button>Approve & Release Final Report</button>
+            </form>
+          ` : (a.notes ? `
+            <div style="margin-top:18px;padding:16px;background:#f0fdfa;border:1px solid #ccfbf1;border-radius:10px">
+              <strong style="color:#0f766e;display:block;margin-bottom:4px">Assessor Notes:</strong>
+              <p style="margin:0;color:#115e59">${esc(a.notes)}</p>
+            </div>
+          ` : '')}
+        </div>`;
+    }
+  } else if (page === 'Payments') {
+    body = table(arr.filter(a => a.paid));
+  } else {
+    body = table(arr);
+  }
+
+  const initials = user.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+
+  $('app').innerHTML = `
+    <aside>
+      <div>
+        <div class="brand-wrap">
+          <div class="brand-icon">◈</div>
+          <div class="brand">Pathway</div>
+        </div>
+        <div class="muted-label">${esc(user.role)} Menu</div>
+        ${navs[user.role].map(n => `
+          <button class="${page === n ? 'active' : ''}" onclick="go('${n}')">
+            ${icons[n] || ''}
+            <span>${n}</span>
+          </button>
+        `).join('')}
+      </div>
+      <div class="sidebar-footer">
+        <button class="signout-btn" onclick="user=null;login()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span>Sign out</span>
+        </button>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <div>
+          <div class="small" style="text-transform:uppercase;letter-spacing:0.06em">WORKSPACE / ${esc(user.role)}</div>
+          <h1>${esc(page)}</h1>
+        </div>
+        <div class="user-chip">
+          <div class="avatar">${esc(initials)}</div>
+          <div>
+            <div style="font-weight:700;font-size:13.5px;line-height:1.2">${esc(user.name)}</div>
+            <div class="small" style="font-size:11.5px">${esc(user.email)}</div>
+          </div>
+        </div>
+      </header>
+      <div class="notice">
+        <span>ℹ️</span>
+        <span>Prototype Environment · Data stored in local browser storage · Simulated payments and rule-based scoring</span>
+      </div>
+      ${body}
+    </main>`;
+
+  if ($('newapp')) $('newapp').onsubmit = e => {
+    e.preventDefault();
+    let f = Object.fromEntries(new FormData(e.target));
+    db.apps.push({
+      ...f,
+      id: 'PA-' + String(Date.now()).slice(-4),
+      email: user.email,
+      docs: Array.from($('docs').files).map(x => x.name),
+      paid: false,
+      verified: false,
+      status: 'Awaiting payment'
+    });
+    save();
+    go('My Applications');
+  };
+
+  if ($('weights')) $('weights').onsubmit = e => {
+    e.preventDefault();
+    let w = Array.from(new FormData(e.target).values()).map(Number);
+    if (w.reduce((a, b) => a + b, 0) !== 100) return alert('Weights must total 100');
+    db.weights = w;
+    save();
+    alert('Configuration saved');
+  };
+
+  if ($('approve')) $('approve').onsubmit = e => {
+    e.preventDefault();
+    let a = arr.find(x => x.id === selected);
+    a.notes = new FormData(e.target).get('notes');
+    a.status = 'Released';
+    save();
+    render();
+  };
+}
+
+function pay(id) {
+  let a = mine().find(x => x.id === id);
+  if (user.role !== 'Customer' || !a) return;
+  if (confirm('Simulate successful $50 payment?')) {
+    a.paid = true;
+    a.status = 'Submitted';
+    save();
+    render();
+  }
+}
+
+function verify(id) {
+  let a = db.apps.find(x => x.id === id);
+  if (user.role !== 'Reviewer' || !a.paid || a.status === 'Released') return;
+  a.verified = true;
+  a.status = 'In review';
+  save();
+  render();
+}
+
+function score(id) {
+  let a = db.apps.find(x => x.id === id);
+  if (user.role !== 'Reviewer' || !a.paid || !a.verified || a.status === 'Released') return alert('Verify evidence first');
+  let f = [
+    ({ 'High school': .35, Bachelors: .7, Masters: .9, PhD: 1 }[a.education] || 0),
+    Math.min(a.experience / 8, 1),
+    a.age >= 21 && a.age <= 40 ? 1 : .5,
+    Math.min(a.language / 10, 1),
+    Math.min(a.funds / 30000, 1)
+  ];
+  let modifiers = [
+    [1, 1, 1, 1, 1],
+    [.95, 1, .95, 1, .9],
+    [1, .9, 1, .8, 1],
+    [.9, .95, .9, 1, .9],
+    [.9, 1, .9, .9, .85]
+  ];
+  a.results = countries.map((country, i) => ({
+    country,
+    score: Math.round(f.reduce((s, v, j) => s + v * db.weights[j] * modifiers[i][j], 0))
+  })).sort((a, b) => b.score - a.score).slice(0, 3);
+  a.status = 'Draft ready';
+  save();
+  render();
+}
+
+login();
+</script>
+</body>
+</html>
