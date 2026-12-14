@@ -1,8 +1,8 @@
 import express, { Router, type Request } from 'express';
-import helmet from 'helmet';
+import helmetImport from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
-import rateLimit from 'express-rate-limit';
+import rateLimitImport from 'express-rate-limit';
 import { env } from './config/env.js';
 import { authenticate } from './middleware/auth.js';
 import { csrfProtection } from './middleware/csrf.js';
@@ -16,6 +16,15 @@ import { pathwaysRouter } from './routes/pathways.js';
 import { assessmentsRouter } from './routes/assessments.js';
 import { reportsRouter } from './routes/reports.js';
 import { reviewersRouter } from './routes/reviewers.js';
+
+// helmet and express-rate-limit ship CommonJS-only type declarations. Depending on
+// the compiler's interop mode (local tsc vs. Vercel's builder) the default import
+// is either the function itself or a namespace wrapping it under `.default`.
+type Unwrap<T> = T extends { default: infer D } ? D : T;
+const unwrapDefault = <T>(mod: T): Unwrap<T> =>
+  ((mod as { default?: unknown }).default ?? mod) as Unwrap<T>;
+const helmet = unwrapDefault(helmetImport);
+const rateLimit = unwrapDefault(rateLimitImport);
 
 export function createApp() {
   const app = express();

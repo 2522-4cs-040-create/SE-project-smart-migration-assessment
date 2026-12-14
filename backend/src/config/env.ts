@@ -8,8 +8,10 @@ const EnvSchema = z.object({
   FRONTEND_ORIGIN: z.string().default('http://localhost:5173'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   JWT_EXPIRES_IN: z.string().default('8h'),
-  STORAGE_DIR: z.string().default('./storage'),
-  MAX_UPLOAD_MB: z.coerce.number().positive().max(50).default(10),
+  // On Vercel only /tmp is writable (and it is ephemeral), and request bodies are
+  // capped at 4.5 MB, so use safe defaults there.
+  STORAGE_DIR: z.string().default(process.env.VERCEL ? '/tmp/storage' : './storage'),
+  MAX_UPLOAD_MB: z.coerce.number().positive().max(50).default(process.env.VERCEL ? 4 : 10),
   PAYMENT_MODE: z.enum(['simulated']).default('simulated'),
   PAYMENT_WEBHOOK_SECRET: z.string().min(16, 'PAYMENT_WEBHOOK_SECRET must be at least 16 characters'),
   ASSESSMENT_FEE_MINOR: z.coerce.number().int().positive().default(5000),
