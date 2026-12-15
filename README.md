@@ -102,7 +102,17 @@ Start the API and the frontend against a **freshly seeded** demo database, then:
 cd frontend && E2E_BASE_URL=http://localhost:5173 npm run e2e     # uses installed Chrome (E2E_CHANNEL=msedge for Edge)
 ```
 
-## 4. Security and privacy notes
+## 4. Deployment (Vercel, one project, same origin)
+
+`vercel.json` builds the backend and the frontend together. Vercel serves `frontend/dist` as static files, and every `/api/*` request goes to `api/index.mjs`, which runs the compiled Express app (`backend/dist`). The frontend and the API share one domain, so the SameSite=Lax auth cookie and the CSRF cookie work just as they do locally.
+
+1. In Vercel, import the repo. Under **Settings → Build and Deployment**, set **Root Directory** to the repo root (leave it empty, not `backend`) and **Framework Preset** to **Other**. `vercel.json` sets the build commands.
+2. Under **Settings → Environment Variables**, add `NODE_ENV=production`, `DATABASE_URL` (Supabase pooler, port 6543, `?pgbouncer=true&connection_limit=1`), `DIRECT_URL`, `JWT_SECRET`, `PAYMENT_WEBHOOK_SECRET` and `FRONTEND_ORIGIN` (the Vercel URL, with no trailing slash). Do not set `FRONTEND_DIST` or `STORAGE_DIR`.
+3. Redeploy, then check `https://<app>.vercel.app/api/v1/health`.
+
+Vercel limitations: uploads are stored in `/tmp`, which is not kept between requests or instances, so uploaded evidence can disappear. Uploads are limited to 4 MB, because Vercel caps request bodies at 4.5 MB. Use synthetic files only.
+
+## 5. Security and privacy notes
 - Roles are enforced on the server for every route. Object ownership is checked too: other users' records return 404.
 - Public signup always creates a CUSTOMER account. Staff accounts are created by the owner.
 - Uploads accept only PDF, JPEG and PNG, checked by their actual file content (magic bytes), up to `MAX_UPLOAD_MB`. They are stored privately with random keys that are never exposed, and downloads require authorization.
@@ -110,7 +120,7 @@ cd frontend && E2E_BASE_URL=http://localhost:5173 npm run e2e     # uses install
 - Every status change and approval is written to an append-only audit log. Released reports and published score configs are blocked from changes by database triggers.
 - Use **fictional data only**. Uploaded files go to `backend/storage/`, which is git-ignored.
 
-## 5. Known limitations
+## 6. Known limitations
 - Payments are simulated. A real sandbox provider (e.g. Stripe test mode) must be approved by the instructor and plugged into `services/paymentAdapter.ts`.
 - Pathway rules are **demonstration rules**. Official sources are linked, but the thresholds have not been verified, so every pathway shows *Needs review* until a person records a checked date.
 - File storage is local disk (`services/storage.ts`). Swap in Supabase Storage or S3 for hosting.
